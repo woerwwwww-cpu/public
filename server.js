@@ -21,7 +21,7 @@ const str=(v,n)=>typeof v=='string'?v.replace(/[\u0000-\u001f\u007f]/g,'').trim(
 const colOk=c=>typeof c=='string'&&/^[#0-9a-zA-Z(),.% -]{1,30}$/.test(c);
 const idOk=v=>typeof v=='string'&&/^[a-z0-9_-]{0,24}$/i.test(v)?v:'';
 const session=k=>{const t=crypto.randomBytes(32).toString('hex');DB.sessions[sha(t)]={u:k,exp:Date.now()+30*864e5};persist();return`sid=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30*86400}${SECURE?'; Secure':''}`};
-const clients=new Set(),bc=o=>{const d='data: '+JSON.stringify(o)+'\n\n';for(const c of clients)c.write(d)};
+const clients=new Map(),bc=o=>{const d='data: '+JSON.stringify(o)+'\n\n';for(const c of clients.keys())c.write(d)};
 const CSP="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'";
 
 http.createServer(async(req,res)=>{
@@ -35,8 +35,12 @@ http.createServer(async(req,res)=>{
   if(p=='/api/chat/stream'&&req.method=='GET'){
    if(!k)return J(res,401,{err:'Log in first'});
    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','X-Accel-Buffering':'no'});
-   res.write('data: '+JSON.stringify({init:DB.chat.slice(-60)})+'\n\n');clients.add(res);
+   res.write('data: '+JSON.stringify({init:DB.chat.slice(-60)})+'\n\n');clients.set(res,k);
    const ka=setInterval(()=>res.write(': ka\n\n'),25000);req.on('close',()=>{clearInterval(ka);clients.delete(res)});return}
+  if(p=='/api/players'&&req.method=='GET'){
+   if(!k)return J(res,401,{err:'Log in first'});const on=new Set(clients.values());
+   const l=Object.entries(DB.users).map(([u,x])=>{const q=x.s||{};return{u,name:x.name,col:x.col,c:Math.floor(+q.c||0),on:on.has(u),eq:q.eq||{},n:+q.nb||0,w:Math.floor(+q.wag||0)}}).sort((a,b)=>b.c-a.c).slice(0,50);
+   return J(res,200,{l})}
   if(req.method!='POST')return J(res,405,{err:'Method not allowed'});
   const b=await readBody(req);
   if(p=='/api/signup'){
